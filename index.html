@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ping Pong 3D</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#07111f;font-family:Inter,system-ui,Arial;color:#fff;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none}.top{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:22px;text-shadow:0 2px 10px #000}
+.score{font-size:44px;font-weight:900;line-height:1}.label{font-size:10px;letter-spacing:2px;text-align:center;color:#9bd5ff;margin-bottom:4px}.divider{height:42px;width:1px;background:#ffffff33}
+#status{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);font-size:12px;letter-spacing:1.5px;color:#cae8ff;text-align:center}
+#menu{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,#18395c55,#06101ccc 60%);pointer-events:auto;transition:.25s}
+#menu.hidden{opacity:0;pointer-events:none}
+.panel{text-align:center;transform:translateY(-10px)}h1{margin:0 0 8px;font-size:clamp(38px,8vw,74px);line-height:.9;letter-spacing:-4px;font-style:italic;text-shadow:0 8px 30px #000}h1 span{color:#62d4ff}.sub{color:#a9c2d6;font-size:12px;letter-spacing:3px;margin-bottom:28px}
+button{border:0;border-radius:999px;padding:15px 30px;background:linear-gradient(135deg,#76e5ff,#5a95ff);color:#06203a;font-weight:900;font-size:14px;letter-spacing:1px;box-shadow:0 12px 35px #5caeff55;cursor:pointer;pointer-events:auto}button:active{transform:scale(.96)}
+.controls{margin-top:18px;color:#7892a8;font-size:11px}.mobile{display:none}
+@media(max-width:700px){.top{top:12px}.score{font-size:34px}.divider{height:34px}#status{bottom:14px}.controls{display:none}.mobile{display:block}}
+</style>
+</head>
+<body>
+<div id="hud"><div class="top"><div><div class="label">SEN</div><div class="score" id="p1">0</div></div><div class="divider"></div><div><div class="label">AI</div><div class="score" id="p2">0</div></div></div><div id="status">İLK KARŞILAŞMA · 11 SAYI</div><div id="menu"><div class="panel"><h1>PING <span>PONG</span></h1><div class="sub">3D MASA TENİSİ</div><button id="play">OYUNA BAŞLA</button><div class="controls">MOUSE İLE RAKETİ HAREKET ETTİR</div><div class="controls mobile">PARMAĞINLA RAKETİ HAREKET ETTİR</div></div></div></div>
+<script>
+const canvas=document.createElement('canvas');document.body.prepend(canvas);const ctx=canvas.getContext('2d');
+let W,H,DPR,game=false,scores=[0,0],last=performance.now(),shake=0;
+const table={w:720,h:380};
+const player={x:0,z:1,y:0};const ai={x:0,z:-1};
+const ball={x:0,y:0,z:0,vx:0,vy:0,vz:0,r:11,trail:[]};
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+function project(x,y,z){const perspective=520/(520+z*180);return{x:W/2+x*perspective,y:H*.58+y*perspective-perspective*110,scale:perspective}}
+function serve(direction=1){ball.x=(Math.random()-.5)*70;ball.y=18;ball.z=0;ball.vx=(Math.random()-.5)*190;ball.vy=185;ball.vz=direction*390;ball.trail=[]}
+function reset(dir){serve(dir)}
+function paddleX(px,py){const rect=canvas.getBoundingClientRect();return (px-W/2)/(Math.min(W/920,H/700)*.78)}
+addEventListener('pointermove',e=>{player.x=Math.max(-table.w*.44,Math.min(table.w*.44,paddleX(e.clientX,e.clientY)));player.y=Math.max(-20,Math.min(20,(e.clientY-H*.58)/5))});
+addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+function update(dt){if(!game)return;dt=Math.min(dt,.025);
+ const target=ball.z<0?ball.x:0;ai.x+=(target-ai.x)*Math.min(1,dt*3.4);ai.x=Math.max(-table.w*.43,Math.min(table.w*.43,ai.x));
+ ball.vy-=650*dt;ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;ball.z+=ball.vz*dt;
+ ball.trail.unshift({x:ball.x,y:ball.y,z:ball.z});if(ball.trail.length>12)ball.trail.pop();
+ if(ball.x>table.w/2||ball.x< -table.w/2){ball.vx*= -.82;ball.x=Math.max(-table.w/2,Math.min(table.w/2,ball.x));shake=3}
+ if(ball.y<0){ball.y=0;ball.vy=Math.abs(ball.vy)*.62;if(ball.vz<0){}shake=2}
+ if(ball.z>table.h/2){const hit=Math.abs(ball.x-player.x)<155&&ball.y<60;if(hit&&ball.vz>0){ball.vz=-520-Math.random()*100;ball.vx+=(ball.x-player.x)*5+player.x*.12;ball.vy=200+Math.random()*120;shake=4}else{scores[1]++;updateScores();reset(-1)}}
+ if(ball.z< -table.h/2){const hit=Math.abs(ball.x-ai.x)<150&&ball.y<55;if(hit&&ball.vz<0){ball.vz=520+Math.random()*90;ball.vx+=(ball.x-ai.x)*5;ball.vy=210+Math.random()*120}else{scores[0]++;updateScores();reset(1)}}
+ if(ball.y>240){ball.vy-=20*dt}
+}
+function updateScores(){document.getElementById('p1').textContent=scores[0];document.getElementById('p2').textContent=scores[1];if(scores[0]>=11||scores[1]>=11){game=false;document.getElementById('status').textContent=scores[0]>scores[1]?'KAZANDINIZ!':'AI KAZANDI';document.querySelector('button').textContent='TEKRAR OYNA';document.getElementById('menu').classList.remove('hidden')}}
+function drawTable(){ctx.save();ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.85;
+ const sc=Math.min(W/920,H/700)*.78;ctx.translate(W/2,H*.58);ctx.scale(sc,sc);
+ const corners=[project(-table.w/2,-20,-table.h/2),project(table.w/2,-20,-table.h/2),project(table.w/2,-20,table.h/2),project(-table.w/2,-20,table.h/2)];
+ ctx.beginPath();ctx.moveTo(corners[0].x-W/2,corners[0].y-H*.58);for(let i=1;i<4;i++)ctx.lineTo(corners[i].x-W/2,corners[i].y-H*.58);ctx.closePath();ctx.fillStyle='#163e55';ctx.fill();ctx.strokeStyle='#68bed0';ctx.lineWidth=3;ctx.stroke();
+ // table grid and net
+ ctx.strokeStyle='#88d2d844';ctx.lineWidth=1;for(let x=-table.w/2;x<=table.w/2;x+=72){const a=project(x,-19,-table.h/2),b=project(x,-19,table.h/2);ctx.beginPath();ctx.moveTo(a.x-W/2,a.y-H*.58);ctx.lineTo(b.x-W/2,b.y-H*.58);ctx.stroke()}for(let z=-table.h/2;z<=table.h/2;z+=76){const a=project(-table.w/2,-19,z),b=project(table.w/2,-19,z);ctx.beginPath();ctx.moveTo(a.x-W/2,a.y-H*.58);ctx.lineTo(b.x-W/2,b.y-H*.58);ctx.stroke()}
+ ctx.strokeStyle='#eafaff';ctx.lineWidth=2;let n1=project(-table.w/2,-19,0),n2=project(table.w/2,-19,0);ctx.beginPath();ctx.moveTo(n1.x-W/2,n1.y-H*.58);ctx.lineTo(n2.x-W/2,n2.y-H*.58);ctx.stroke();
+ // net and posts
+ ctx.fillStyle='#d9efff22';const nl=project(-table.w/2,90,0),nr=project(table.w/2,90,0),bl=project(-table.w/2,-19,0),br=project(table.w/2,-19,0);ctx.beginPath();ctx.moveTo(nl.x-W/2,nl.y-H*.58);ctx.lineTo(nr.x-W/2,nr.y-H*.58);ctx.lineTo(br.x-W/2,br.y-H*.58);ctx.lineTo(bl.x-W/2,bl.y-H*.58);ctx.closePath();ctx.fill();ctx.strokeStyle='#dff7ff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(nl.x-W/2,nl.y-H*.58);ctx.lineTo(nr.x-W/2,nr.y-H*.58);ctx.stroke();
+ ctx.restore()}
+function drawPaddle(x,z,enemy){const sc=Math.min(W/920,H/700)*.78,p=project(x,15,z);ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.scale,p.scale);ctx.rotate(enemy?.12:-.12);ctx.fillStyle='#111';ctx.beginPath();ctx.ellipse(0,0,58,18,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=enemy?'#ff6c88':'#62d4ff';ctx.beginPath();ctx.ellipse(0,-5,54,16,0,0,Math.PI*2);ctx.fill();ctx.restore()}
+function drawBall(){for(let i=ball.trail.length-1;i>=0;i--){const t=ball.trail[i],p=project(t.x,t.y,t.z);ctx.globalAlpha=(ball.trail.length-i)/ball.trail.length*.18;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p.x,p.y,ball.r*p.scale*(1-i/16),0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;const p=project(ball.x,ball.y,ball.z);ctx.shadowBlur=18;ctx.shadowColor='#fff';ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p.x,p.y,ball.r*p.scale,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0}
+function draw(){ctx.clearRect(0,0,W,H);const grd=ctx.createRadialGradient(W/2,H*.45,20,W/2,H*.45,H*.7);grd.addColorStop(0,'#163858');grd.addColorStop(1,'#050a12');ctx.fillStyle=grd;ctx.fillRect(0,0,W,H);drawTable();drawPaddle(ai.x,-table.h/2,true);drawPaddle(player.x,table.h/2,false);drawBall()}
+function loop(now){const dt=(now-last)/1000;last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+document.getElementById('play').onclick=()=>{scores=[0,0];document.getElementById('p1').textContent='0';document.getElementById('p2').textContent='0';document.getElementById('menu').classList.add('hidden');document.getElementById('status').textContent='İLK SERVİS';game=true;reset(Math.random()>.5?1:-1)};
+</script>
+</body>
+</html>
